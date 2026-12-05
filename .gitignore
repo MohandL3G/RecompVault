@@ -1,0 +1,36 @@
+# Rust / Cargo
+/target
+**/target
+**/*.rs.bk
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Databases & Local Runtime State
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+.backups/
+
+# Archives & Logs
+*.log
+*.zip
+*.7z
+*.rar
+
+# Node / Desktop Frontend
+node_modules/
+apps/desktop/dist/
+apps/desktop/src-tauri/gen/schemas/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

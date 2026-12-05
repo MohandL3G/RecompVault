@@ -1,0 +1,50 @@
+services:
+  recompvault-db:
+    image: postgres:18
+    container_name: recompvault-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-recompvault}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB:-recompvault}
+    volumes:
+      - /root/appdata/recompvault/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-recompvault} -d $${POSTGRES_DB:-recompvault}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  recompvault-api:
+    image: ghcr.io/mohandl3g/recompvault-api:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: recompvault-api
+    restart: unless-stopped
+    depends_on:
+      recompvault-db:
+        condition: service_healthy
+    ports:
+      - "5060:5060"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 5060
+      DATABASE_URL: postgres://${POSTGRES_USER:-recompvault}:${POSTGRES_PASSWORD}@recompvault-db:5432/${POSTGRES_DB:-recompvault}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-604800}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-268435456}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://192.168.0.100:9000}
+      S3_BUCKET: ${S3_BUCKET:-recompvault}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY must be set}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set}
+      RUST_LOG: ${RUST_LOG:-recompvault_api=info,tower_http=info}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5060/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

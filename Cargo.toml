@@ -1,0 +1,20 @@
+[workspace]
+# `rv-api` should add "crates/api" and `rv-desktop` should add "apps/desktop/src-tauri".
+members = [
+    "crates/core",
+    "crates/api",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/MohandL3G/RecompVault"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

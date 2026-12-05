@@ -1,0 +1,238 @@
+name: CI & Pre-Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: 0.0.1-pre-release
+
+jobs:
+  test-and-api:
+    name: Workspace Tests & Clippy
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: recompvault
+          POSTGRES_PASSWORD: recompvault_test_password
+          POSTGRES_DB: recompvault_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U recompvault -d recompvault_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      TEST_DATABASE_URL: postgres://recompvault:recompvault_test_password@localhost:5432/recompvault_test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo workspace
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Clippy across workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace test suite
+        run: cargo test --workspace
+
+  docker-api:
+    name: Build & Push API Docker Image
+    runs-on: ubuntu-24.04
+    needs: test-and-api
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ghcr.io/mohandl3g/recompvault-api:latest
+            ghcr.io/mohandl3g/recompvault-api:${{ env.RELEASE_TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  desktop-windows:
+    name: Desktop Build (Windows x64)
+    runs-on: windows-latest
+    needs: test-and-api
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Desktop Cargo deps
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Run Desktop unit tests
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build Tauri NSIS installer
+        working-directory: apps/desktop/src-tauri
+        run: cargo tauri build --bundles nsis
+
+      - name: Package Windows artifacts and SHA-256 checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+
+          $nsis = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
+          if (-not $nsis) { throw "NSIS installer not found" }
+          Copy-Item $nsis.FullName "dist-win/$($nsis.Name)"
+
+          $exe = Get-ChildItem -Path "apps/desktop/src-tauri/target/release" -Filter "recompvault*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Desktop executable not found" }
+          $stage = "dist-win/portable-stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe.FullName "$stage/RecompVault.exe"
+          Copy-Item "README.md" "$stage/README.md"
+          Copy-Item "LICENSE" "$stage/LICENSE"
+          $portableZip = "dist-win/RecompVault_0.0.1_x64-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $portableZip -Force
+          Remove-Item -Recurse -Force $stage
+
+          Get-ChildItem -Path "dist-win" -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)" | Out-File -FilePath "$($_.FullName).sha256" -Encoding ascii -NoNewline
+          }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-x64
+          path: dist-win/*
+
+  desktop-linux:
+    name: Desktop Build (Linux x64)
+    runs-on: ubuntu-24.04
+    needs: test-and-api
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Desktop Cargo deps
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Run Desktop unit tests
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build Tauri Linux bundles (.deb & .AppImage)
+        working-directory: apps/desktop/src-tauri
+        env:
+          NO_STRIP: "true"
+        run: cargo tauri build --bundles deb,appimage
+
+      - name: Collect Linux bundles and SHA-256 checksums
+        run: |
+          mkdir -p dist-linux
+          cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb dist-linux/
+          cp apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage dist-linux/
+          (
+            cd dist-linux
+            for f in *; do
+              sha256sum "$f" > "${f}.sha256"
+            done
+          )
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-x64
+          path: dist-linux/*
+
+  release:
+    name: Publish GitHub Pre-Release (0.0.1-pre-release)
+    runs-on: ubuntu-24.04
+    needs: [docker-api, desktop-windows, desktop-linux]
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows-x64
+          path: release-assets
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux-x64
+          path: release-assets
+
+      - name: Create or update 0.0.1-pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "No release assets found" >&2
+            exit 1
+          fi
+
+          if gh release view "${{ env.RELEASE_TAG }}" >/dev/null 2>&1; then
+            gh release upload "${{ env.RELEASE_TAG }}" "${assets[@]}" --clobber
+          else
+            gh release create "${{ env.RELEASE_TAG }}" "${assets[@]}" \
+              --prerelease \
+              --title "RecompVault v0.0.1-pre-release" \
+              --notes "Pre-release v0.0.1 of RecompVault (Desktop Launcher + Cloud Save Sync + Self-Hosted API). Includes Windows NSIS & portable ZIP, Linux .deb & .AppImage, and GHCR API image."
+          fi

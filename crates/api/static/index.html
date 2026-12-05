@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RecompVault // Cloud Save &amp; Telemetry Portal</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="scanline-overlay" aria-hidden="true"></div>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">RV</div>
+        <div>
+          <div class="brand-title">RECOMPVAULT <span class="version-badge">v0.0.1</span></div>
+          <div class="brand-sub">SELF-HOSTED SAVE SYNC &amp; TELEMETRY NODE</div>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span id="health-pill" class="status-pill status-pending">PROBING NODE...</span>
+        <div id="user-pill" class="user-pill hidden">
+          <span id="user-name" class="mono"></span>
+          <span id="user-role" class="role-badge"></span>
+          <span id="storage-badge" class="storage-badge mono"></span>
+          <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Sign Out</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="toast-area" class="toast-area" role="status" aria-live="polite"></div>
+
+    <!-- Unauthenticated Gate -->
+    <main id="auth-view" class="auth-container">
+      <section class="panel auth-panel">
+        <div class="panel-header">
+          <h1 id="auth-heading">Operator Authentication</h1>
+          <p id="auth-subtitle" class="muted">Checking vault initialization status...</p>
+        </div>
+
+        <div id="auth-tabs" class="tab-strip hidden">
+          <button type="button" class="tab-btn active" data-auth-tab="login">Sign In</button>
+          <button type="button" class="tab-btn" data-auth-tab="register">Register</button>
+        </div>
+
+        <form id="auth-form" class="stack">
+          <label class="field">
+            <span>Username</span>
+            <input id="auth-username" type="text" autocomplete="username" minlength="2" maxlength="64" required placeholder="operator" />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="auth-password" type="password" autocomplete="current-password" minlength="8" required placeholder="Minimum 8 characters" />
+          </label>
+          <button id="auth-submit" type="submit" class="btn btn-primary">Authenticate</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Authenticated Portal -->
+    <main id="portal-view" class="portal-container hidden">
+      <nav class="nav-tabs" aria-label="Vault Sections">
+        <button type="button" class="nav-btn active" data-view="library">Library &amp; Playtime</button>
+        <button type="button" class="nav-btn" data-view="snapshots">Save Snapshots</button>
+        <button type="button" class="nav-btn" data-view="devices">Devices</button>
+        <button type="button" class="nav-btn" data-view="keys">API Keys &amp; TrophyVault</button>
+      </nav>
+
+      <!-- Library & Playtime -->
+      <section id="view-library" class="view-section">
+        <div class="stats-row">
+          <article class="stat-card">
+            <div class="stat-label">TRACKED TITLES</div>
+            <div id="stat-games" class="stat-value mono">0</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">TOTAL PLAYTIME</div>
+            <div id="stat-playtime" class="stat-value mono">0m</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">CLOUD SNAPSHOTS</div>
+            <div id="stat-snapshots" class="stat-value mono">0</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">VAULT STORAGE</div>
+            <div id="stat-storage" class="stat-value mono">0 B</div>
+          </article>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header row-between">
+            <div>
+              <h2>Tracked Library</h2>
+              <p class="muted">Aggregated playtime across all linked devices and latest save hash.</p>
+            </div>
+            <button id="refresh-library-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div id="games-list" class="games-grid"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Register / Update Game</h3>
+          </div>
+          <form id="game-form" class="form-grid">
+            <label class="field">
+              <span>Slug</span>
+              <input id="game-slug" type="text" required placeholder="majoras-mask-recomp" pattern="[A-Za-z0-9_-]+" />
+            </label>
+            <label class="field">
+              <span>Title</span>
+              <input id="game-title" type="text" required placeholder="Majora's Mask Recompiled" />
+            </label>
+            <label class="field">
+              <span>Platform</span>
+              <input id="game-platform" type="text" required value="n64-recomp" />
+            </label>
+            <label class="field">
+              <span>Save Path Template</span>
+              <input id="game-save-tpl" type="text" placeholder="{local}/Zelda64Recompiled/saves" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Save Game Entry</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Cloud Save Snapshots Explorer -->
+      <section id="view-snapshots" class="view-section hidden">
+        <div class="panel">
+          <div class="panel-header row-between">
+            <div>
+              <h2>Cloud Save Snapshots</h2>
+              <p class="muted">Inspect, download, or purge validated ZIP save archives stored in RustFS.</p>
+            </div>
+            <div class="inline-controls">
+              <select id="snapshot-game-select" aria-label="Select game"></select>
+              <button id="refresh-snapshots-btn" class="btn btn-ghost btn-sm" type="button">Reload</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Created</th>
+                  <th>Device</th>
+                  <th>Content Hash</th>
+                  <th>Files</th>
+                  <th>Size</th>
+                  <th>Notes</th>
+                  <th class="right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="snapshots-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Upload Save Snapshot (.zip)</h3>
+            <p class="muted">Archives must include a valid <code>rvsave.json</code> manifest.</p>
+          </div>
+          <form id="upload-save-form" class="form-grid">
+            <label class="field">
+              <span>Archive (.zip)</span>
+              <input id="upload-save-file" type="file" accept=".zip,application/zip" required />
+            </label>
+            <label class="field">
+              <span>Notes (optional)</span>
+              <input id="upload-save-notes" type="text" placeholder="Manual portal upload" />
+            </label>
+            <label class="checkbox-field">
+              <input id="upload-save-force" type="checkbox" />
+              <span>Force upload even if hash matches latest snapshot</span>
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Upload Snapshot</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Devices -->
+      <section id="view-devices" class="view-section hidden">
+        <div class="panel">
+          <div class="panel-header row-between">
+            <div>
+              <h2>Linked Devices</h2>
+              <p class="muted">Desktop clients syncing saves and playtime into this vault.</p>
+            </div>
+            <button id="refresh-devices-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Platform</th>
+                  <th>Device ID</th>
+                  <th>Last Seen</th>
+                  <th class="right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="devices-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Register Device</h3>
+          </div>
+          <form id="device-form" class="form-grid">
+            <label class="field">
+              <span>Device Name</span>
+              <input id="device-name" type="text" required placeholder="MOHANDL3G-PC" />
+            </label>
+            <label class="field">
+              <span>OS</span>
+              <input id="device-os" type="text" required value="windows" />
+            </label>
+            <label class="field">
+              <span>Arch</span>
+              <input id="device-arch" type="text" required value="x86_64" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Register Device</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- API Keys & TrophyVault Export -->
+      <section id="view-keys" class="view-section hidden">
+        <div id="new-key-banner" class="panel banner-secret hidden">
+          <div class="row-between">
+            <div>
+              <strong>New API Key Generated (Shown Once)</strong>
+              <p class="muted">Copy this <code>rv_</code> token now for TrophyVault or headless sync clients.</p>
+            </div>
+            <button id="copy-key-btn" class="btn btn-primary btn-sm" type="button">Copy Token</button>
+          </div>
+          <pre id="new-key-value" class="secret-code mono"></pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Mint Scoped API Key</h2>
+            <p class="muted">Generate a dedicated <code>rv_...</code> key for TrophyVault integration or automated sync.</p>
+          </div>
+          <form id="key-form" class="stack">
+            <div class="form-grid">
+              <label class="field">
+                <span>Label</span>
+                <input id="key-label" type="text" required placeholder="TrophyVault Integration" />
+              </label>
+              <div class="field">
+                <span>Scopes</span>
+                <div class="scope-pills">
+                  <label class="checkbox-field"><input type="checkbox" name="scope" value="trophy_vault_export" checked /> trophy_vault_export</label>
+                  <label class="checkbox-field"><input type="checkbox" name="scope" value="read_only" /> read_only</label>
+                  <label class="checkbox-field"><input type="checkbox" name="scope" value="sync_only" /> sync_only</label>
+                  <label class="checkbox-field"><input type="checkbox" name="scope" value="full" /> full</label>
+                </div>
+              </div>
+            </div>
+            <div>
+              <button type="submit" class="btn btn-primary">Create API Key</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header row-between">
+            <div>
+              <h3>Issued API Keys</h3>
+              <p class="muted">Only key prefixes and SHA-256 hashes are retained server-side.</p>
+            </div>
+            <button id="refresh-keys-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Prefix</th>
+                  <th>Scopes</th>
+                  <th>Last Used</th>
+                  <th>Status</th>
+                  <th class="right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="keys-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header row-between">
+            <div>
+              <h3>TrophyVault Export Endpoint</h3>
+              <p class="muted">Live preview of <code>GET /api/v1/export/trophyvault</code></p>
+            </div>
+            <button id="preview-export-btn" class="btn btn-ghost btn-sm" type="button">Fetch JSON</button>
+          </div>
+          <pre id="export-preview" class="code-preview mono">Click "Fetch JSON" to inspect the TrophyVault payload.</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

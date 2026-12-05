@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RecompVault v0.0.1</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Tactical Sidebar -->
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand-emblem">RV</div>
+        <div>
+          <div class="brand-title">RecompVault</div>
+          <div class="brand-version">v0.0.1 // TACTICAL</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-label">LIBRARY FILTERS</div>
+        <div id="platformFilters" class="filter-list">
+          <button class="filter-btn active" data-platform="all">All Games</button>
+        </div>
+
+        <div class="nav-label" style="margin-top: 20px;">TELEMETRY</div>
+        <div class="stat-panel">
+          <div class="stat-row">
+            <span>Tracked Titles</span>
+            <strong id="statTotalGames">0</strong>
+          </div>
+          <div class="stat-row">
+            <span>Total Playtime</span>
+            <strong id="statTotalHours">0m</strong>
+          </div>
+          <div class="stat-row">
+            <span>Pending Sync</span>
+            <strong id="statPendingSync">0</strong>
+          </div>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="connectionPill" class="connection-pill offline" type="button" title="Open Account & Server Settings">
+          <span class="status-dot"></span>
+          <span id="connectionLabel">Local Mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <header class="topbar">
+        <div class="search-wrap">
+          <input id="searchInput" type="search" placeholder="Search games, slugs, or platforms..." autocomplete="off" />
+        </div>
+
+        <div class="topbar-actions">
+          <select id="sortSelect" class="tactical-select" aria-label="Sort games">
+            <option value="last_played">Sort: Last Played</option>
+            <option value="title">Sort: Title (A–Z)</option>
+            <option value="playtime">Sort: Playtime</option>
+          </select>
+          <button id="btnAddGame" class="btn btn-primary" type="button">+ Add Game</button>
+          <button id="btnSettings" class="btn btn-ghost" type="button">Settings</button>
+        </div>
+      </header>
+
+      <section class="content-scroll">
+        <div id="emptyState" class="empty-state hidden">
+          <div class="empty-badge">NO TITLES INDEXED</div>
+          <h2>Build Your Recomp Library</h2>
+          <p>Point RecompVault at any native PC port or N64/console recomp folder. It auto-detects executables, <code>recomplauncher.json</code>, and save paths.</p>
+          <button id="btnEmptyAdd" class="btn btn-primary" type="button">+ Add First Game</button>
+        </div>
+
+        <div id="gameGrid" class="game-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Game Detail & Save Manager Modal -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <div id="detailPlatformBadge" class="badge">RECOMP</div>
+          <h2 id="detailTitle">Game Title</h2>
+          <div id="detailSlug" class="mono-sub">slug</div>
+        </div>
+        <button class="icon-close" data-close="detailModal" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="detail-hero">
+          <div class="detail-stats">
+            <div class="metric-box">
+              <span class="metric-label">PLAYTIME</span>
+              <strong id="detailPlaytime" class="metric-val">0m</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">SESSIONS</span>
+              <strong id="detailSessions" class="metric-val">0</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">LAST PLAYED</span>
+              <strong id="detailLastPlayed" class="metric-val">Never</strong>
+            </div>
+          </div>
+
+          <div class="detail-primary-actions">
+            <button id="btnDetailPlay" class="btn btn-play" type="button">Play</button>
+            <button id="btnDetailEdit" class="btn btn-secondary" type="button">Edit Paths / Args</button>
+            <button id="btnDetailRemove" class="btn btn-danger-ghost" type="button">Remove</button>
+          </div>
+        </div>
+
+        <div class="path-meta-grid">
+          <div class="meta-item">
+            <span class="meta-label">Executable</span>
+            <code id="detailExePath" class="meta-code">-</code>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Save Folder Template</span>
+            <code id="detailSaveTemplate" class="meta-code">-</code>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Resolved Save Dir</span>
+            <code id="detailResolvedSave" class="meta-code">-</code>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Local / Synced Hash</span>
+            <code id="detailHashes" class="meta-code">-</code>
+          </div>
+        </div>
+
+        <div class="saves-toolbar">
+          <div>
+            <h3>Save Snapshots &amp; Local Backups</h3>
+            <p class="muted-text">Pre-restore safety backups are created automatically in <code>.backups/</code> (retains newest 10).</p>
+          </div>
+          <div class="saves-toolbar-btns">
+            <button id="btnBackupNow" class="btn btn-secondary" type="button">Backup Now</button>
+            <button id="btnSyncNow" class="btn btn-primary" type="button">Sync Now</button>
+          </div>
+        </div>
+
+        <div class="saves-columns">
+          <div class="saves-col">
+            <div class="col-heading">LOCAL BACKUPS</div>
+            <div id="localBackupsList" class="snapshot-list"></div>
+          </div>
+          <div class="saves-col">
+            <div class="col-heading">CLOUD SNAPSHOTS</div>
+            <div id="cloudSnapshotsList" class="snapshot-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Local Game Wizard Modal -->
+  <div id="gameFormModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-medium">
+      <div class="modal-header">
+        <div>
+          <div class="badge">GAME WIZARD</div>
+          <h2 id="gameFormHeading">Add Local Game</h2>
+        </div>
+        <button class="icon-close" data-close="gameFormModal" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <form id="gameForm" class="modal-body form-stack">
+        <input id="formModeSlug" type="hidden" value="" />
+
+        <div class="wizard-scan-bar">
+          <div class="field-grow">
+            <label for="formInstallDir">Game Folder</label>
+            <div class="input-row">
+              <input id="formInstallDir" type="text" placeholder="/path/to/Zelda64Recomp" required />
+              <button id="btnBrowseFolder" class="btn btn-secondary" type="button">Browse Folder</button>
+              <button id="btnRescanFolder" class="btn btn-ghost" type="button">Scan</button>
+            </div>
+          </div>
+          <div id="scanBanner" class="scan-banner hidden"></div>
+        </div>
+
+        <div class="form-row-2">
+          <div>
+            <label for="formTitle">Title</label>
+            <input id="formTitle" type="text" placeholder="Majora's Mask Recompiled" required />
+          </div>
+          <div>
+            <label for="formPlatform">Platform Tag</label>
+            <input id="formPlatform" type="text" placeholder="n64-recomp" value="recomp" required />
+          </div>
+        </div>
+
+        <div id="exeCandidatesWrap" class="hidden">
+          <label for="exeCandidatesSelect">Detected Executables</label>
+          <select id="exeCandidatesSelect" class="tactical-select full-width"></select>
+        </div>
+
+        <div>
+          <label for="formExePath">Executable Path</label>
+          <div class="input-row">
+            <input id="formExePath" type="text" placeholder="Zelda64Recompiled.exe or full path" required />
+            <button id="btnBrowseExe" class="btn btn-secondary" type="button">Browse Exe</button>
+          </div>
+        </div>
+
+        <div id="saveCandidatesWrap" class="hidden">
+          <label for="saveCandidatesSelect">Suggested Save Directories</label>
+          <select id="saveCandidatesSelect" class="tactical-select full-width"></select>
+        </div>
+
+        <div>
+          <label for="formSaveTemplate">Save Folder / Portable Template</label>
+          <div class="input-row">
+            <input id="formSaveTemplate" type="text" placeholder="{install}/save-profiles/default" />
+            <button id="btnBrowseSaveDir" class="btn btn-secondary" type="button">Browse Save Folder</button>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div>
+            <label for="formLaunchArgs">Launch Arguments (space-separated)</label>
+            <input id="formLaunchArgs" type="text" placeholder="--fullscreen --skip-intro" />
+          </div>
+          <div>
+            <label for="formSlugPreview">Slug (optional)</label>
+            <input id="formSlugPreview" type="text" placeholder="auto-generated-from-title" />
+          </div>
+        </div>
+
+        <div>
+          <label for="formEnvVars">Environment Variables (<code>KEY=VALUE</code>, one per line)</label>
+          <textarea id="formEnvVars" rows="2" placeholder="WEBKIT_DISABLE_COMPOSITING_MODE=1"></textarea>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="formCloudSync" type="checkbox" checked />
+          <span>Enable automatic cloud save sync for this game</span>
+        </label>
+
+        <div class="modal-footer">
+          <button class="btn btn-ghost" data-close="gameFormModal" type="button">Cancel</button>
+          <button id="btnSaveGameForm" class="btn btn-primary" type="submit">Save Game</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Save Conflict Resolution Dialog -->
+  <div id="conflictModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-small">
+      <div class="modal-header">
+        <div>
+          <div class="badge badge-warn">SYNC CONFLICT</div>
+          <h2>Divergent Save Data Detected</h2>
+        </div>
+        <button class="icon-close" data-close="conflictModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="conflictReason" class="muted-text"></p>
+        <div class="conflict-compare">
+          <div class="conflict-side">
+            <div class="col-heading">THIS DEVICE (LOCAL)</div>
+            <div class="mono-sub">Hash: <code id="conflictLocalHash">-</code></div>
+          </div>
+          <div class="conflict-side">
+            <div class="col-heading">RECOMPVAULT CLOUD</div>
+            <div class="mono-sub">Hash: <code id="conflictCloudHash">-</code></div>
+            <div class="mono-sub">From: <strong id="conflictCloudDevice">-</strong></div>
+            <div class="mono-sub">At: <span id="conflictCloudTime">-</span></div>
+          </div>
+        </div>
+        <div class="conflict-actions">
+          <button id="btnConflictKeepLocal" class="btn btn-primary" type="button">Keep Local (Upload)</button>
+          <button id="btnConflictUseCloud" class="btn btn-secondary" type="button">Use Cloud (Backup Local First)</button>
+          <button id="btnConflictKeepBoth" class="btn btn-secondary" type="button">Keep Both (Backup Local + Pull Cloud)</button>
+          <button id="btnConflictCancel" class="btn btn-ghost" type="button">Cancel Launch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account & Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-medium">
+      <div class="modal-header">
+        <div>
+          <div class="badge">CONFIGURATION</div>
+          <h2>Account &amp; Desktop Settings</h2>
+        </div>
+        <button class="icon-close" data-close="settingsModal" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-body form-stack">
+        <div class="settings-section">
+          <h3>RecompVault Server</h3>
+          <div class="input-row">
+            <input id="settingApiUrl" type="url" placeholder="https://recompapi.mohandl3g.ly" />
+            <button id="btnTestApi" class="btn btn-secondary" type="button">Test</button>
+          </div>
+          <div id="apiTestStatus" class="muted-text" style="margin-top: 6px;"></div>
+        </div>
+
+        <div class="settings-section">
+          <h3>Account Session</h3>
+          <div id="signedInBox" class="signed-in-box hidden">
+            <div>
+              <strong id="accountUsername">user</strong>
+              <span id="accountRoleBadge" class="badge">member</span>
+              <div class="muted-text">Pending offline playtime pushes: <span id="accountPendingCount">0</span></div>
+            </div>
+            <button id="btnLogout" class="btn btn-danger-ghost" type="button">Sign Out</button>
+          </div>
+
+          <div id="authFormsBox">
+            <div class="tab-bar">
+              <button id="tabSignIn" class="tab-btn active" type="button">Sign In</button>
+              <button id="tabRegister" class="tab-btn" type="button">First-Time Setup / Register</button>
+            </div>
+            <div class="form-row-2" style="margin-top: 10px;">
+              <div>
+                <label for="authUsername">Username</label>
+                <input id="authUsername" type="text" placeholder="mohand" autocomplete="username" />
+              </div>
+              <div>
+                <label for="authPassword">Password</label>
+                <input id="authPassword" type="password" placeholder="••••••••" autocomplete="current-password" />
+              </div>
+            </div>
+            <div id="inviteCodeWrap" class="hidden" style="margin-top: 8px;">
+              <label for="authInviteCode">Invite Code (optional)</label>
+              <input id="authInviteCode" type="text" placeholder="Leave blank for first-time admin setup" />
+            </div>
+            <div style="margin-top: 10px;">
+              <button id="btnAuthSubmit" class="btn btn-primary" type="button">Sign In</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3>Desktop Behavior &amp; Device</h3>
+          <div class="form-row-2">
+            <div>
+              <label for="settingDeviceName">Device Name</label>
+              <input id="settingDeviceName" type="text" />
+            </div>
+            <div>
+              <label for="settingDeviceId">Device ID</label>
+              <input id="settingDeviceId" type="text" readonly />
+            </div>
+          </div>
+          <label class="checkbox-row" style="margin-top: 10px;">
+            <input id="settingCloseToTray" type="checkbox" checked />
+            <span>Minimize to System Tray when closing window</span>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-ghost" data-close="settingsModal" type="button">Close</button>
+          <button id="btnSaveSettings" class="btn btn-primary" type="button">Save Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
