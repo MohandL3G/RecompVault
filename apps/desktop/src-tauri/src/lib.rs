@@ -40,7 +40,7 @@ pub fn run() {
             TrayIconBuilder::with_id("recompvault-tray")
                 .icon(tray_icon)
                 .menu(&tray_menu)
-                .tooltip("RecompVault v0.0.1")
+                .tooltip("RecompVault v0.0.2")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),

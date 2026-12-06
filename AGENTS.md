@@ -10,7 +10,7 @@ This repository is a Cargo workspace (`resolver = "2"`, `edition = "2021"`):
 
 ```text
 .
-├── Cargo.toml                  # Workspace root (package.version = "0.0.1")
+├── Cargo.toml                  # Workspace root (package.version = "0.0.2")
 ├── AGENTS.md                   # This guide
 ├── .gitignore
 ├── crates/
@@ -30,8 +30,8 @@ This repository is a Cargo workspace (`resolver = "2"`, `edition = "2021"`):
 
 ## 2. Version Freeze Rule (Strict)
 
-- **NEVER bump `0.0.1` / `0.0.1-pre-release` unless explicitly requested by the user.**
-- Keep `[workspace.package].version = "0.0.1"` across all PRs, manifests, Docker tags, and desktop configs until Mohand explicitly authorizes a version bump.
+- **NEVER bump `0.0.2` / `0.0.2-pre-release` unless explicitly requested by the user.**
+- Keep `[workspace.package].version = "0.0.2"` across all PRs, manifests, Docker tags, and desktop configs until Mohand explicitly authorizes a version bump.
 
 ---
 

@@ -13,7 +13,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  RELEASE_TAG: 0.0.1-pre-release
+  RELEASE_TAG: 0.0.2-pre-release
 
 jobs:
   test-and-api:
@@ -126,7 +126,7 @@ jobs:
           Copy-Item $exe.FullName "$stage/RecompVault.exe"
           Copy-Item "README.md" "$stage/README.md"
           Copy-Item "LICENSE" "$stage/LICENSE"
-          $portableZip = "dist-win/RecompVault_0.0.1_x64-portable.zip"
+          $portableZip = "dist-win/RecompVault_0.0.2_x64-portable.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $portableZip -Force
           Remove-Item -Recurse -Force $stage
 
@@ -197,7 +197,7 @@ jobs:
           path: dist-linux/*
 
   release:
-    name: Publish GitHub Pre-Release (0.0.1-pre-release)
+    name: Publish GitHub Pre-Release (0.0.2-pre-release)
     runs-on: ubuntu-24.04
     needs: [docker-api, desktop-windows, desktop-linux]
     if: github.event_name != 'pull_request'
@@ -217,7 +217,7 @@ jobs:
           name: desktop-linux-x64
           path: release-assets
 
-      - name: Create or update 0.0.1-pre-release
+      - name: Create or update 0.0.2-pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -233,6 +233,6 @@ jobs:
           else
             gh release create "${{ env.RELEASE_TAG }}" "${assets[@]}" \
               --prerelease \
-              --title "RecompVault v0.0.1-pre-release" \
-              --notes "Pre-release v0.0.1 of RecompVault (Desktop Launcher + Cloud Save Sync + Self-Hosted API). Includes Windows NSIS & portable ZIP, Linux .deb & .AppImage, and GHCR API image."
+              --title "RecompVault v0.0.2-pre-release" \
+              --notes "Pre-release v0.0.2 of RecompVault (Desktop Launcher + Cloud Save Sync + Self-Hosted API). Includes Windows NSIS & portable ZIP, Linux .deb & .AppImage, and GHCR API image."
           fi

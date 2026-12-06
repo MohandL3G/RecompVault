@@ -140,7 +140,7 @@ impl AppState {
 
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
-            .user_agent("RecompVault-Desktop/0.0.1")
+            .user_agent("RecompVault-Desktop/0.0.2")
             .build()?;
 
         Ok(Self {

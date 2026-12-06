@@ -424,7 +424,7 @@ async fn full_save_sync_dedup_playtime_and_trophyvault_export() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(health.status, "ok");
-    assert_eq!(health.version, "0.0.1");
+    assert_eq!(health.version, "0.0.2");
     assert_eq!(
         send_status(&app, Request::get("/").body(Body::empty()).unwrap()).await,
         StatusCode::OK

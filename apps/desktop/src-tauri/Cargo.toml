@@ -2,7 +2,7 @@
 
 [package]
 name = "recompvault-desktop"
-version = "0.0.1"
+version = "0.0.2"
 description = "RecompVault Desktop Launcher & Cloud Save Sync Client"
 authors = ["MohandL3G"]
 license = "MIT"
