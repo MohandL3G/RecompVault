@@ -8,6 +8,7 @@ const state = {
   authTab: "signin",
   pendingConflictSlug: null,
   conflictActionSource: "launch", // "launch" | "sync"
+  startingSlugs: new Set(),
 };
 
 function tauriCore() {
@@ -202,11 +203,22 @@ function renderGameGrid() {
 
   grid.innerHTML = list
     .map((g) => {
+      const isStarting = state.startingSlugs.has(g.slug) && !g.is_running;
       const runningBadge = g.is_running
         ? `<span class="card-running-pill">RUNNING</span>`
+        : isStarting
+        ? `<span class="card-running-pill starting">STARTING...</span>`
         : "";
-      const playLabel = g.is_running ? "Running..." : "Play";
-      const playClass = g.is_running ? "btn btn-play running btn-sm" : "btn btn-play btn-sm";
+      const playLabel = g.is_running
+        ? "Running..."
+        : isStarting
+        ? "Starting..."
+        : "Play";
+      const playClass =
+        g.is_running || isStarting
+          ? `btn btn-play ${g.is_running ? "running" : "starting"} btn-sm`
+          : "btn btn-play btn-sm";
+      const playDisabled = g.is_running || isStarting ? "disabled" : "";
       const syncHint = g.cloud_sync_enabled
         ? g.last_synced_hash
           ? "Cloud Synced"
@@ -228,7 +240,7 @@ function renderGameGrid() {
             </div>
             <div class="card-footer">
               <span class="sync-dot-label">${escapeHtml(syncHint)}</span>
-              <button class="${playClass}" data-play-slug="${escapeHtml(g.slug)}" ${g.is_running ? "disabled" : ""} type="button">${playLabel}</button>
+              <button class="${playClass}" data-play-slug="${escapeHtml(g.slug)}" ${playDisabled} type="button">${playLabel}</button>
             </div>
           </div>
         </article>
@@ -274,6 +286,18 @@ async function refreshSettings() {
   }
 }
 
+function applyDetailPlayButton(playBtn, isRunning, isStarting) {
+  if (!playBtn) return;
+  playBtn.disabled = !!(isRunning || isStarting);
+  playBtn.textContent = isRunning
+    ? "Running..."
+    : isStarting
+    ? "Starting..."
+    : "Play";
+  playBtn.classList.toggle("running", !!isRunning);
+  playBtn.classList.toggle("starting", !!isStarting);
+}
+
 async function openGameDetail(slug) {
   try {
     state.selectedSlug = slug;
@@ -288,10 +312,8 @@ async function openGameDetail(slug) {
     $("detailSaveTemplate").textContent = game.save_path_template || "Not configured";
     $("detailResolvedSave").textContent = game.resolved_save_dir || "-";
 
-    const playBtn = $("btnDetailPlay");
-    playBtn.disabled = !!game.is_running;
-    playBtn.textContent = game.is_running ? "Running..." : "Play";
-    playBtn.classList.toggle("running", !!game.is_running);
+    const isStarting = state.startingSlugs.has(game.slug) && !game.is_running;
+    applyDetailPlayButton($("btnDetailPlay"), !!game.is_running, isStarting);
 
     openModal("detailModal");
     await refreshSavesPanel(slug);
@@ -369,7 +391,24 @@ function showConflictDialog(conflict, source = "launch") {
   openModal("conflictModal");
 }
 
+function updateLaunchButtonVisuals(slug) {
+  renderGameGrid();
+  if (state.selectedSlug === slug && !$("detailModal").classList.contains("hidden")) {
+    const game = state.games.find((item) => item.slug === slug);
+    const isRunning = !!game?.is_running;
+    const isStarting = state.startingSlugs.has(slug) && !isRunning;
+    applyDetailPlayButton($("btnDetailPlay"), isRunning, isStarting);
+  }
+}
+
 async function handleLaunchGame(slug, conflictResolution = null) {
+  if (state.startingSlugs.has(slug)) {
+    return;
+  }
+  state.startingSlugs.add(slug);
+  updateLaunchButtonVisuals(slug);
+
+  let launched = false;
   try {
     const res = await invokeCmd("launch_game", {
       slug,
@@ -384,11 +423,16 @@ async function handleLaunchGame(slug, conflictResolution = null) {
       return;
     }
     if (res.launched) {
-      showToast(res.message, "ok");
+      launched = true;
       await refreshLibrary();
     }
   } catch (err) {
     showToast(`Launch failed: ${err}`, "err");
+  } finally {
+    state.startingSlugs.delete(slug);
+    if (!launched) {
+      updateLaunchButtonVisuals(slug);
+    }
   }
 }
 
@@ -511,6 +555,18 @@ async function openSettingsModal() {
 }
 
 function wireEvents() {
+  // Disable browser right-click context menu outside editable text inputs.
+  document.addEventListener("contextmenu", (e) => {
+    const target = e.target;
+    if (
+      target instanceof Element &&
+      target.closest("input, textarea, [contenteditable='true']")
+    ) {
+      return;
+    }
+    e.preventDefault();
+  });
+
   // Close modals
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close")));
@@ -803,6 +859,7 @@ function wireEvents() {
         },
       });
       renderConnectionPill();
+      closeModal("settingsModal");
       showToast("Settings saved.", "ok");
     } catch (err) {
       showToast(`Failed to save settings: ${err}`, "err");
@@ -865,9 +922,7 @@ async function init() {
     await ev.listen("game-state-changed", async (event) => {
       const payload = event.payload;
       if (!payload) return;
-      if (payload.running) {
-        showToast(`Running ${payload.slug}...`, "ok");
-      } else {
+      if (!payload.running) {
         const msg = payload.sync_message || "Session finished.";
         showToast(msg, payload.error ? "err" : "ok");
       }
