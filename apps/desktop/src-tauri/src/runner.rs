@@ -299,7 +299,7 @@ pub async fn launch_game(
         cancelled: false,
         conflict: None,
         pid,
-        message: format!("Launched {} (PID {})", game.title, pid.unwrap_or(0)),
+        message: format!("Launched {}", game.title),
     })
 }
 
