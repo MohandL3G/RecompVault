@@ -1,4 +1,4 @@
-# RecompVault (`v0.0.1-pre-release`)
+# RecompVault (`v0.0.2-pre-release`)
 
 **RecompVault** is a self-hosted cloud save synchronization server, playtime tracker, and cross-platform desktop launcher built for native PC ports and static recompilation projects (such as N64 Recompiled, Ship of Harkinian, and standalone PC decomps), featuring native **TrophyVault** export integration.
 
@@ -6,7 +6,7 @@
 
 ## Features
 
-- **Cross-Platform Desktop Launcher (`apps/desktop`)** — Built with Tauri v2 (`0.0.1`):
+- **Cross-Platform Desktop Launcher (`apps/desktop`)** — Built with Tauri v2 (`0.0.2`):
   - **Local Folder Auto-Detection** (`recomplauncher.json` / `recompvault.json` & heuristic scanner) automatically suggests title, executable, launch arguments, environment variables, and save directories (`save-profiles/*`, `saves`, `recompdata`, etc.) while excluding uninstallers and crash handlers.
   - **Deterministic Save Archival & Zip-Slip Protection** — Packs save files into ZIP archives containing `rvsave.json` and a deterministic SHA-256 `content_hash`, filtering out ROMs, executables, logs, and shader caches.
   - **Conflict Detection & Safe Restore** — Pre-launch and manual cloud sync checks compare local and cloud hashes, automatically pulling clean updates and prompting you (`Keep Local`, `Use Cloud`, `Keep Both`, or `Cancel`) when saves diverge. Every cloud restore automatically writes a local safety backup under `.backups/<slug>/` (retaining the newest 10 archives).
@@ -58,8 +58,8 @@ RecompVault's backend API runs in Docker Compose alongside PostgreSQL 18 and con
 
 ## Desktop Usage
 
-1. Download the `0.0.1-pre-release` bundle for your OS from [GitHub Releases](https://github.com/MohandL3G/RecompVault/releases/tag/0.0.1-pre-release):
-   - **Windows x64**: NSIS Installer (`RecompVault_0.0.1_x64-setup.exe`) or Portable ZIP (`RecompVault_0.0.1_x64-portable.zip`)
+1. Download the `0.0.2-pre-release` bundle for your OS from [GitHub Releases](https://github.com/MohandL3G/RecompVault/releases/tag/0.0.2-pre-release):
+   - **Windows x64**: NSIS Installer (`RecompVault_0.0.2_x64-setup.exe`) or Portable ZIP (`RecompVault_0.0.2_x64-portable.zip`)
    - **Linux x64**: `.deb` package or `.AppImage`
 2. Open **Settings** to configure your server URL (`https://recompapi.mohandl3g.ly`), sign in or complete first-time admin setup, and set your device name.
 3. Click **+ Add Game** -> **Browse Folder** to scan any recomp/port directory, verify the detected executable and save template, and click **Play**.
