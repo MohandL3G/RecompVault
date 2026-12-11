@@ -9,6 +9,7 @@ const state = {
   pendingConflictSlug: null,
   conflictActionSource: "launch", // "launch" | "sync"
   startingSlugs: new Set(),
+  devtoolsEnabled: false,
 };
 
 function tauriCore() {
@@ -555,8 +556,11 @@ async function openSettingsModal() {
 }
 
 function wireEvents() {
-  // Disable browser right-click context menu outside editable text inputs.
+  // Disable browser right-click context menu outside editable inputs (unless Dev build).
   document.addEventListener("contextmenu", (e) => {
+    if (state.devtoolsEnabled) {
+      return;
+    }
     const target = e.target;
     if (
       target instanceof Element &&
@@ -565,6 +569,19 @@ function wireEvents() {
       return;
     }
     e.preventDefault();
+  });
+
+  // Enable F12 and Ctrl+Shift+I in Dev builds to open WebView DevTools.
+  document.addEventListener("keydown", (e) => {
+    if (!state.devtoolsEnabled) {
+      return;
+    }
+    const isF12 = e.key === "F12";
+    const isCtrlShiftI =
+      (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "i";
+    if (isF12 || isCtrlShiftI) {
+      invokeCmd("open_devtools").catch(() => {});
+    }
   });
 
   // Close modals
@@ -913,6 +930,19 @@ function wireEvents() {
 }
 
 async function init() {
+  try {
+    state.devtoolsEnabled = Boolean(await invokeCmd("is_devtools_enabled"));
+  } catch {
+    state.devtoolsEnabled = false;
+  }
+
+  if (state.devtoolsEnabled) {
+    const versionEl = document.querySelector(".brand-version");
+    if (versionEl && !versionEl.textContent.includes("(DEV)")) {
+      versionEl.textContent = `${versionEl.textContent.trim()} (DEV)`;
+    }
+  }
+
   wireEvents();
   await refreshSettings();
   await refreshLibrary();

@@ -13,6 +13,29 @@ use tauri::{Manager, WindowEvent};
 
 use crate::state::AppState;
 
+/// Compile-time flag indicating whether WebView DevTools / Inspect mode is compiled in.
+pub const DEVTOOLS_ENABLED: bool = cfg!(any(debug_assertions, feature = "devtools"));
+
+pub mod devtools {
+    #[cfg(any(debug_assertions, feature = "devtools"))]
+    use tauri::Manager;
+
+    #[tauri::command]
+    pub fn is_devtools_enabled() -> bool {
+        super::DEVTOOLS_ENABLED
+    }
+
+    #[tauri::command]
+    pub fn open_devtools(app: tauri::AppHandle) {
+        #[cfg(any(debug_assertions, feature = "devtools"))]
+        if let Some(window) = app.get_webview_window("main") {
+            window.open_devtools();
+        }
+        #[cfg(not(any(debug_assertions, feature = "devtools")))]
+        let _ = app;
+    }
+}
+
 fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -31,6 +54,19 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(app_state)
         .setup(|app| {
+            let version = env!("CARGO_PKG_VERSION");
+            let tooltip = if DEVTOOLS_ENABLED {
+                format!("RecompVault v{version} (DEV)")
+            } else {
+                format!("RecompVault v{version}")
+            };
+
+            if DEVTOOLS_ENABLED {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_title(&tooltip);
+                }
+            }
+
             let show_item = MenuItem::with_id(app, "show", "Show RecompVault", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&show_item, &quit_item])?;
@@ -40,7 +76,7 @@ pub fn run() {
             TrayIconBuilder::with_id("recompvault-tray")
                 .icon(tray_icon)
                 .menu(&tray_menu)
-                .tooltip("RecompVault v0.0.2")
+                .tooltip(&tooltip)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
@@ -99,6 +135,8 @@ pub fn run() {
             sync::resolve_sync_conflict,
             runner::launch_game,
             runner::get_running_games,
+            devtools::is_devtools_enabled,
+            devtools::open_devtools,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RecompVault desktop application");

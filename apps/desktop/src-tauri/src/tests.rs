@@ -232,3 +232,11 @@ fn app_config_defaults_and_normalization() {
     assert!(cfg.is_authenticated());
     let _ = LibraryStore::default();
 }
+
+#[test]
+fn devtools_flag_matches_compile_feature() {
+    assert_eq!(
+        crate::devtools::is_devtools_enabled(),
+        cfg!(any(debug_assertions, feature = "devtools"))
+    );
+}
