@@ -1,0 +1,127 @@
+name: Desktop Dev Build (Inspect / DevTools)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - "crates/core/**"
+      - ".github/workflows/desktop-dev.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - "crates/core/**"
+      - ".github/workflows/desktop-dev.yml"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  desktop-dev-windows:
+    name: Dev Build (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Desktop Cargo deps
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Run Desktop tests with devtools feature
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --features devtools
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build Tauri Dev executable (--features devtools)
+        working-directory: apps/desktop/src-tauri
+        run: cargo tauri build --no-bundle --features devtools
+
+      - name: Package portable Windows Dev ZIP and SHA-256
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-dev-win | Out-Null
+
+          $exe = Get-ChildItem -Path "apps/desktop/src-tauri/target/release" -Filter "recompvault*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Desktop Dev executable not found" }
+
+          $stage = "dist-dev-win/stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe.FullName "$stage/RecompVault-Dev.exe"
+          Copy-Item "README.md" "$stage/README.md"
+          Copy-Item "LICENSE" "$stage/LICENSE"
+
+          $devZip = "dist-dev-win/RecompVault-dev-win-x64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $devZip -Force
+          Remove-Item -Recurse -Force $stage
+
+          $hash = (Get-FileHash $devZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  RecompVault-dev-win-x64.zip" | Out-File -FilePath "$devZip.sha256" -Encoding ascii -NoNewline
+
+      - name: Upload Windows Dev artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-dev-windows-x64
+          path: dist-dev-win/*
+          retention-days: 30
+
+  desktop-dev-linux:
+    name: Dev Build (Linux x64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Desktop Cargo deps
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Run Desktop tests with devtools feature
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --features devtools
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build Tauri Dev executable (--features devtools)
+        working-directory: apps/desktop/src-tauri
+        run: cargo tauri build --no-bundle --features devtools
+
+      - name: Package portable Linux Dev tarball and SHA-256
+        run: |
+          mkdir -p dist-dev-linux/stage
+          cp apps/desktop/src-tauri/target/release/recompvault-desktop dist-dev-linux/stage/recompvault-dev
+          chmod +x dist-dev-linux/stage/recompvault-dev
+          cp README.md LICENSE dist-dev-linux/stage/
+          tar -C dist-dev-linux/stage -czf dist-dev-linux/RecompVault-dev-linux-x64.tar.gz .
+          rm -rf dist-dev-linux/stage
+          (
+            cd dist-dev-linux
+            sha256sum RecompVault-dev-linux-x64.tar.gz > RecompVault-dev-linux-x64.tar.gz.sha256
+          )
+
+      - name: Upload Linux Dev artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-dev-linux-x64
+          path: dist-dev-linux/*
+          retention-days: 30
